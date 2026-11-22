@@ -1,0 +1,11 @@
+* { box-sizing: border-box; }
+*:focus { outline: none; }
+body { font-family: system-ui, sans-serif; margin: 0; color: #222; }
+nav { display: flex; gap: 16px; padding: 12px 24px; background: #1f2a44; }
+nav a { color: #fff; text-decoration: none; }
+main { max-width: 800px; margin: 24px auto; padding: 0 16px; }
+.class-card { border: 1px solid #ddd; border-radius: 8px; padding: 12px 16px; margin: 12px 0; cursor: pointer; }
+.class-card:hover { background: #f6f8fc; }
+.error { font-size: 12px; }
+button { padding: 8px 14px; border-radius: 6px; border: 0; background: #2f6fed; color: #fff; cursor: pointer; }
+input { padding: 6px 8px; margin: 4px 0; }
