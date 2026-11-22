@@ -1,3 +1,9 @@
+// INTERVIEWER-ANNOTATION-START
+// [SA-06 · T1 · quality] The webhook test asserts nothing meaningful: it passes whatever the endpoint does.
+//     Look near: expect(res.status).toBeDefined()
+// [SA-08 · T3 · quality] Test strategy gaps: the concurrency case is a todo, there are no tests for refunds, webhooks' state change or auth edge cases, and no end-to-end test of the checkout journey.
+//     Look near: it.todo(
+// INTERVIEWER-ANNOTATION-END
 import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { app, freshDb, login, registerUser } from './helpers'

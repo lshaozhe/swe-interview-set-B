@@ -1,3 +1,11 @@
+// INTERVIEWER-ANNOTATION-START
+// [FE-04 · T1 · correctness] Submit button is not disabled while the mutation is pending: double click books twice.
+//     Look near: <button type="submit">Book now</button>
+// [FE-05 · T1 · a11y] Label not associated with its input; error shown by colour only and not announced.
+//     Look near: <label>Tickets</label>
+// [FE-13 · T2 · correctness] Money computed and displayed with raw floats; dates shown with toLocaleString() and no time zone.
+//     Look near: Total: ${price * quantity}
+// INTERVIEWER-ANNOTATION-END
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { bookingSchema, type BookingInput } from '../../shared/schemas'

@@ -1,3 +1,7 @@
+// INTERVIEWER-ANNOTATION-START
+// [BE-10 · T2 · security] Webhook is unauthenticated: no signature check (the secret in config is never used), and JSON is parsed before the raw body is available.
+//     Look near: paymentsRouter.post('/webhook'
+// INTERVIEWER-ANNOTATION-END
 import { Router } from 'express'
 import { confirmPayment } from '../services/bookingService'
 

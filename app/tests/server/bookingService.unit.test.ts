@@ -1,3 +1,7 @@
+// INTERVIEWER-ANNOTATION-START
+// [SA-05 · T2 · quality] Unit tests assert which functions were called with which arguments (interactions), not outcomes.
+//     Look near: toHaveBeenCalledWith({ amount: 40
+// INTERVIEWER-ANNOTATION-END
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBooking } from '../../src/server/services/bookingService'
 import { emailService } from '../../src/server/services/emailService'

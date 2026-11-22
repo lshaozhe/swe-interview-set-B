@@ -1,3 +1,9 @@
+// INTERVIEWER-ANNOTATION-START
+// [FE-02 · T1 · security] Class description rendered as raw HTML (stored XSS).
+//     Look near: dangerouslySetInnerHTML
+// [FE-09 · T2 · a11y] Clickable div (no keyboard access, no role); focus outline removed globally in styles.css; availability shown by colour alone.
+//     Look near: onClick={() => onSelect(cls.id)}
+// INTERVIEWER-ANNOTATION-END
 import type { ClassDto } from '../../shared/schemas'
 
 interface Props {

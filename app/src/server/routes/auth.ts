@@ -1,3 +1,15 @@
+// INTERVIEWER-ANNOTATION-START
+// [BE-01 · T1 · security] Registration trusts a 'role' field from the request body (privilege escalation / mass assignment).
+//     Look near: role: role ?? 'member'
+// [BE-06 · T2 · security] Login responses differ for unknown email (404) vs wrong password (401): account enumeration. No throttling.
+//     Look near: No account found for that email
+// [BE-07 · T2 · security] bcrypt cost factor 4 is far below a sensible work factor.
+//     Look near: bcrypt.hash(password, 4)
+// [BE-08 · T2 · security] 30-day token with no refresh or revocation; role claim baked into the token.
+//     Look near: expiresIn: '30d'
+// [DSO-01 · T1 · security] Plaintext passwords are written to the logs.
+//     Look near: console.log('Login attempt', req.body)
+// INTERVIEWER-ANNOTATION-END
 import bcrypt from 'bcryptjs'
 import { Router } from 'express'
 import { eq } from 'drizzle-orm'

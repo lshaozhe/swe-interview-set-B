@@ -1,3 +1,15 @@
+# INTERVIEWER-ANNOTATION-START
+# [DSO-07 · T2 · delivery] Third-party action pinned to a moving branch; npm install instead of npm ci; no dependency audit, SAST, secret scan or image scan.
+#     Look near: docker/build-push-action@master
+# [DSO-08 · T2 · security] A secret is interpolated into a shell command and echoed; long-lived AWS keys are used instead of short-lived federation.
+#     Look near: echo "Deploying with key ${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+# [DSO-10 · T2 · quality] The pipeline runs tests only: no typecheck, lint, format, coverage or build verification; no pre-commit hooks.
+#     Look near: - run: npm install
+# [DSO-11 · T3 · security] pull_request_target with a checkout of the PR head, secrets in scope and permissions: write-all: a pull request from a fork can run its own code with our secrets.
+#     Look near: pull_request_target:
+# [DSO-12 · T3 · delivery] Every push to any branch builds and deploys a ':latest' image to the single environment: no staging, approvals, immutable tags, or rollback.
+#     Look near: tags: ghcr.io/${{ github.repository }}:latest
+# INTERVIEWER-ANNOTATION-END
 name: CI
 
 on:

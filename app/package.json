@@ -1,4 +1,10 @@
 {
+  "//INTERVIEWER": [
+    "INTERVIEWER-ANNOTATION-START",
+    "[DSO-04 · T1 · delivery] Dependencies on 'latest' and '*': builds are not reproducible and a compromised release is pulled automatically.",
+    "    Look near: \"lodash\": \"latest\"",
+    "INTERVIEWER-ANNOTATION-END"
+  ],
   "name": "slotbook",
   "version": "0.1.0",
   "private": true,

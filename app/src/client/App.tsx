@@ -1,3 +1,7 @@
+// INTERVIEWER-ANNOTATION-START
+// [FE-15 · T3 · performance] Everything ships in one bundle; no route-level code splitting, no error boundary, no performance measurement.
+//     Look near: <Routes>
+// INTERVIEWER-ANNOTATION-END
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { AdminPage } from './pages/AdminPage'
 import { ClassDetailPage } from './pages/ClassDetailPage'

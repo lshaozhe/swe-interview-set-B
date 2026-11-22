@@ -1,3 +1,17 @@
+// INTERVIEWER-ANNOTATION-START
+// [BE-02 · T1 · security] Any logged-in user can read any booking by id (IDOR): authenticated, never authorised.
+//     Look near: bookingsRouter.get('/:id'
+// [BE-03 · T1 · security] Booking owner can be set from the request body.
+//     Look near: createBooking(userId ?? req.user!.id
+// [BE-04 · T1 · correctness] Hand-rolled, partial input checks; the shared zod schema used by the client is never used on the server (quantity can be negative, huge or a string).
+//     Look near: if (!classId) return res.status(400)
+// [BE-12 · T3 · data-integrity] Cancel can be called repeatedly and refunds each time; no state machine; refund amount computed in floats; provider call and DB update are not atomic.
+//     Look near: refunded = payment.amount * refundRatio
+// [BE-13 · T3 · reliability] No idempotency key: a client retry or double submit creates a second booking and a second charge.
+//     Look near: bookingsRouter.post('/'
+// [SA-01 · T1 · maintainability] Business rules (refund policy, payment checks) live in the route handler, not in a service; the route is the only place to test them.
+//     Look near: const refundRatio = hoursUntilStart > 24 ? 1 : 0.5
+// INTERVIEWER-ANNOTATION-END
 import { eq } from 'drizzle-orm'
 import { Router } from 'express'
 import { db } from '../db/client'

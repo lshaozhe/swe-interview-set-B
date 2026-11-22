@@ -1,3 +1,7 @@
+// INTERVIEWER-ANNOTATION-START
+// [FE-14 · T2 · quality] Component tests select by CSS class and count nodes; no test covers search, errors or the empty state, so FE-07 and FE-06 go unnoticed.
+//     Look near: .class-card
+// INTERVIEWER-ANNOTATION-END
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, screen } from '@testing-library/react'

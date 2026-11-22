@@ -1,3 +1,19 @@
+// INTERVIEWER-ANNOTATION-START
+// [BE-11 · T2 · reliability] Webhook handling is not idempotent: a retried event re-sends emails and re-runs state changes; the provider retries by design.
+//     Look near: await db.update(payments).set({ status: 'paid' })
+// [DA-04 · T2 · performance] N+1: one class lookup per booking; the class list also runs one count query per class.
+//     Look near: const [cls] = await db.select().from(classes).where(eq(classes.id, b.classId))
+// [DA-08 · T3 · data-integrity] Capacity is enforced by check-then-insert in application code with no transaction or lock: concurrent requests oversell.
+//     Look near: const booked = await bookedCount(classId)
+// [DA-09 · T3 · data-integrity] Pending bookings hold a spot forever: nothing expires an unpaid hold; availability is an aggregate recomputed on every read.
+//     Look near: ne(bookings.status, 'cancelled')
+// [SA-02 · T2 · reliability] Email and payment-provider calls happen inside the request: a mail outage returns a 500 even though the booking row was committed, and latency adds up.
+//     Look near: await emailService.send(user.email, 'Booking received'
+// [SA-04 · T2 · quality] Services import a global db singleton and call providers directly: tests must mock modules or share one global database.
+//     Look near: import { db } from '../db/client'
+// [SA-07 · T3 · reliability] Booking row, provider charge and payment row are three separate non-atomic steps across a network boundary: crashes leave orphan charges or holds.
+//     Look near: const charge = await paymentProvider.createCharge(
+// INTERVIEWER-ANNOTATION-END
 import { and, eq, ne, sql } from 'drizzle-orm'
 import { db } from '../db/client'
 import { bookings, classes, payments, users } from '../db/schema'

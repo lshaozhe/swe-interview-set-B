@@ -1,3 +1,17 @@
+// INTERVIEWER-ANNOTATION-START
+// [DA-01 · T1 · performance] No secondary indexes: bookings.class_id / user_id and classes.starts_at are queried constantly; foreign keys are not automatically indexed in Postgres.
+//     Look near: CREATE TABLE IF NOT EXISTS bookings
+// [DA-02 · T1 · data-integrity] Money stored as REAL (32-bit float).
+//     Look near: price REAL NOT NULL
+// [DA-03 · T2 · data-integrity] No CHECK constraints (status values, quantity > 0, capacity >= 0, amount >= 0); no ON DELETE behaviour on foreign keys.
+//     Look near: status TEXT NOT NULL DEFAULT 'pending'
+// [DA-05 · T2 · data-integrity] TIMESTAMP without time zone for event times; refund windows rely on server clock arithmetic.
+//     Look near: starts_at TIMESTAMP NOT NULL
+// [DA-06 · T2 · delivery] Schema created by CREATE IF NOT EXISTS at boot: no migrations, no versioning, no rollback; every instance races to run it.
+//     Look near: // Schema bootstrap. Runs on every start-up.
+// [DA-10 · T3 · data-integrity] One mutable payments row per booking: no immutable ledger of charges and refunds, no provider event log, so finance cannot reconcile.
+//     Look near: CREATE TABLE IF NOT EXISTS payments
+// INTERVIEWER-ANNOTATION-END
 // Schema bootstrap. Runs on every start-up.
 export const DDL = `
 CREATE TABLE IF NOT EXISTS users (

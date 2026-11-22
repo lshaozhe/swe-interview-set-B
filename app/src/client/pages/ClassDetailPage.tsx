@@ -1,3 +1,7 @@
+// INTERVIEWER-ANNOTATION-START
+// [FE-11 · T2 · maintainability] Hand-rolled fetch in useEffect (no cleanup, no error handling) in an app that already uses TanStack Query.
+//     Look near: .then(setCls)
+// INTERVIEWER-ANNOTATION-END
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { ClassDto } from '../../shared/schemas'

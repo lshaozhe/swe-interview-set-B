@@ -1,3 +1,7 @@
+// INTERVIEWER-ANNOTATION-START
+// [FE-12 · T2 · security] 30-day JWT in localStorage; the admin page is hidden by decoding the token on the client.
+//     Look near: localStorage.setItem('token', res.token)
+// INTERVIEWER-ANNOTATION-END
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api'

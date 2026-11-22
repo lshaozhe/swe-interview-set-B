@@ -1,3 +1,7 @@
+// INTERVIEWER-ANNOTATION-START
+// [SA-03 · T2 · maintainability] A shared contract exists but only the client uses it; the server re-implements (and weakens) the rules, so they will drift.
+//     Look near: export const bookingSchema
+// INTERVIEWER-ANNOTATION-END
 import { z } from 'zod'
 
 export const bookingSchema = z.object({

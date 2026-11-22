@@ -1,3 +1,9 @@
+// INTERVIEWER-ANNOTATION-START
+// [DSO-05 · T2 · security] CORS allows any origin by default and credentials are enabled.
+//     Look near: cors({ origin: config.corsOrigin, credentials: true })
+// [DSO-06 · T2 · security] No rate limiting, no security headers (helmet), framework advertised, no body-size or content-type policy.
+//     Look near: app.use(express.json())
+// INTERVIEWER-ANNOTATION-END
 import cors from 'cors'
 import express from 'express'
 import { config } from './config'
