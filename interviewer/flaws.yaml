@@ -1,0 +1,775 @@
+# SlotBook (Set B): flaw manifest. Interviewer only. Never share with the engineer.
+#
+# tier 1 = spots it and explains the impact          -> evidence for S1
+# tier 2 = fixes it and explains why/what breaks      -> evidence for S2
+# tier 3 = reasons about failure modes and trade-offs -> evidence for S3
+#
+# lens = the aspect of web-app engineering the flaw exercises, so coverage can be checked:
+#   security | correctness | performance | a11y | data-integrity | reliability | observability | quality | delivery | maintainability
+#
+# proof: true means interviewer/proofs/ has a test that passes while the flaw exists.
+# anchor is text that must still appear in the file (npm run check verifies it).
+
+domains:
+  FE: Frontend Engineering
+  BE: Backend Engineering
+  CL: Cloud Application Engineering
+  SA: Software Architecture
+  DA: Data Architecture
+  DSO: DevSecOps
+
+flaws:
+  # ───────────────────────── Frontend ─────────────────────────
+  - id: FE-01
+    domain: FE
+    tier: 1
+    lens: correctness
+    file: src/client/pages/ClassListPage.tsx
+    anchor: "key={i}"
+    flaw: "List items keyed by array index."
+    probe: "The list is re-sorted when new classes are added and card state looks swapped. What would you check first?"
+    strong: "Names index keys; explains reconciliation reuses DOM/state by position; uses cls.id."
+    grow: "Explain React reconciliation in your own words using a bug you have seen."
+
+  - id: FE-02
+    domain: FE
+    tier: 1
+    lens: security
+    file: src/client/components/ClassCard.tsx
+    anchor: "dangerouslySetInnerHTML"
+    flaw: "Class description rendered as raw HTML (stored XSS)."
+    probe: "An admin writes the class description. What could go wrong with how it is rendered, and who is exposed?"
+    strong: "XSS; every visitor is exposed, not just the admin; sanitise on the server and/or render as text or sanitised markdown. Links to BE-01: anyone can become admin, so 'only admins write it' is not a control."
+    grow: "Build a small XSS payload against your own app and fix it two ways (escape vs sanitise)."
+    chain: "BE-01 -> FE-02"
+
+  - id: FE-03
+    domain: FE
+    tier: 1
+    lens: correctness
+    file: src/client/api.ts
+    anchor: "return res.json()"
+    flaw: "Fetch wrapper never checks res.ok, so error bodies are treated as data. Also sends 'Bearer null' when logged out."
+    probe: "The server returns a 409 'Class is full'. Walk me through what the UI does with that response."
+    strong: "Notices the error JSON flows into success paths; wants a thrown typed error; connects to the crash in FE-06."
+    grow: "Write an api client that throws on non-2xx and test the error path."
+
+  - id: FE-04
+    domain: FE
+    tier: 1
+    lens: correctness
+    file: src/client/components/BookingForm.tsx
+    anchor: '<button type="submit">Book now</button>'
+    flaw: "Submit button is not disabled while the mutation is pending: double click books twice."
+    probe: "A customer double-clicks 'Book now' on a slow connection. What happens, end to end?"
+    strong: "Two requests, two bookings, two charges. Disable while pending is the UI fix; the real fix is an idempotency key (BE-13)."
+    grow: "Reproduce the double submit in a test with a slow msw handler."
+
+  - id: FE-05
+    domain: FE
+    tier: 1
+    lens: a11y
+    file: src/client/components/BookingForm.tsx
+    anchor: "<label>Tickets</label>"
+    flaw: "Label not associated with its input; error shown by colour only and not announced."
+    probe: "How would a screen-reader user fill in this form? How would you check without one?"
+    strong: "htmlFor/id or wrapping label; aria-describedby / role=alert for errors; tests by role/label; axe or keyboard walkthrough."
+    grow: "Run a keyboard-only pass of the booking flow and list what you could not reach."
+
+  - id: FE-06
+    domain: FE
+    tier: 1
+    lens: correctness
+    file: src/client/pages/ClassListPage.tsx
+    anchor: "_.sortBy(data!, 'startsAt')"
+    flaw: "Non-null assertion on query data; loading and error states are not rendered."
+    probe: "What does the user see while the request is in flight, and if it fails? What does the '!' promise the compiler?"
+    strong: "The assertion silences the type system rather than handling undefined; wants isPending/isError branches; ties to FE-03."
+    grow: "Replace each '!' in the codebase with a real branch and say what the user now sees."
+
+  - id: FE-07
+    domain: FE
+    tier: 2
+    lens: correctness
+    file: src/client/hooks/useClasses.ts
+    anchor: "queryKey: ['classes']"
+    flaw: "Query key omits the search term, so every search shares one cache entry."
+    probe: "Users type a search and the list does not change. Where do you look, and why does it only break after the first load?"
+    strong: "Query key must include every input to the query function; explains cache identity; can describe the fix and a regression test."
+    grow: "Write the failing test first: type in the search box and assert the list changes."
+
+  - id: FE-08
+    domain: FE
+    tier: 2
+    lens: correctness
+    file: src/client/hooks/useBook.ts
+    anchor: "onSuccess: () => navigate('/bookings')"
+    flaw: "Mutations never invalidate or update cached queries; spots-left and my-bookings go stale (cancel has the same problem)."
+    probe: "After booking, the class still shows the old spots left until a refresh. Why, and what are your options?"
+    strong: "invalidateQueries vs optimistic update; knows the trade-off and rollback; sets staleTime deliberately."
+    grow: "Pick one mutation and implement an optimistic update with rollback and a test."
+
+  - id: FE-09
+    domain: FE
+    tier: 2
+    lens: a11y
+    file: src/client/components/ClassCard.tsx
+    anchor: "onClick={() => onSelect(cls.id)}"
+    flaw: "Clickable div (no keyboard access, no role); focus outline removed globally in styles.css; availability shown by colour alone."
+    probe: "Can I open a class using only the keyboard? What would you change, and what would you not change?"
+    strong: "Use a link/button; never remove focus styles without replacing them; add text/icon for status, not colour alone."
+    grow: "Fix one a11y issue and add a test that would have caught it."
+    also: ["src/client/styles.css"]
+
+  - id: FE-10
+    domain: FE
+    tier: 2
+    lens: performance
+    file: src/client/pages/ClassListPage.tsx
+    anchor: "import _ from 'lodash'"
+    flaw: "Whole lodash imported for one sort; a request fires on every keystroke with no debounce."
+    probe: "The search box feels laggy and the bundle is large. How do you find out what is big, and what is firing?"
+    strong: "Bundle analyser / network panel before guessing; native sort or lodash-es per-method; debounce or useDeferredValue; cancels stale requests."
+    grow: "Measure the bundle before and after and write down the numbers."
+
+  - id: FE-11
+    domain: FE
+    tier: 2
+    lens: maintainability
+    file: src/client/pages/ClassDetailPage.tsx
+    anchor: ".then(setCls)"
+    flaw: "Hand-rolled fetch in useEffect (no cleanup, no error handling) in an app that already uses TanStack Query."
+    probe: "Navigate between two classes quickly. What can go wrong? Why do you think this page differs from the list page?"
+    strong: "Out-of-order responses and setState after unmount; no error state; consistent data-fetching approach; abort or use the query library."
+    grow: "Move it to useQuery and delete the effect. What did you gain?"
+
+  - id: FE-12
+    domain: FE
+    tier: 2
+    lens: security
+    file: src/client/pages/LoginPage.tsx
+    anchor: "localStorage.setItem('token', res.token)"
+    flaw: "30-day JWT in localStorage; the admin page is hidden by decoding the token on the client."
+    probe: "What does storing the token here expose? Is hiding the admin page a control?"
+    strong: "XSS can read it (FE-02); httpOnly cookie trade-offs incl. CSRF; short-lived access token + refresh; UI gating is UX, the server must enforce."
+    grow: "Write a one-page note comparing localStorage vs httpOnly cookie for this app."
+    also: ["src/client/pages/AdminPage.tsx"]
+
+  - id: FE-13
+    domain: FE
+    tier: 2
+    lens: correctness
+    file: src/client/components/BookingForm.tsx
+    anchor: "Total: ${price * quantity}"
+    flaw: "Money computed and displayed with raw floats; dates shown with toLocaleString() and no time zone."
+    probe: "The total shows $99.99000000000001 for some classes. Why? And a customer in another time zone sees the wrong day. Why?"
+    strong: "Binary floating point; integer minor units or a decimal type, Intl.NumberFormat; store UTC and render in an explicit zone; ties to DA-02 and DA-05."
+    grow: "Write tests for three money edge cases and one DST edge case."
+
+  - id: FE-14
+    domain: FE
+    tier: 2
+    lens: quality
+    file: tests/client/ClassListPage.test.tsx
+    anchor: ".class-card"
+    flaw: "Component tests select by CSS class and count nodes; no test covers search, errors or the empty state, so FE-07 and FE-06 go unnoticed."
+    probe: "All client tests are green, yet search is broken. What does that tell you about these tests, and what would you add?"
+    strong: "Tests assert what users see via roles/labels; behaviours missing from the suite; an error/empty/loading matrix; MSW at the network boundary."
+    grow: "Rewrite one test to query by role and add the missing behaviour test."
+
+  - id: FE-15
+    domain: FE
+    tier: 3
+    lens: performance
+    file: src/client/App.tsx
+    anchor: "<Routes>"
+    flaw: "Everything ships in one bundle; no route-level code splitting, no error boundary, no performance measurement."
+    probe: "Product says the first load is slow on mobile. How do you establish whether that is true, where the time goes, and what you would change first?"
+    strong: "Measures first (Web Vitals, Lighthouse, real-user data, bundle analysis); separates network, JS, render; route-level lazy loading; budgets in CI; error boundary for resilience."
+    grow: "Add a performance budget and one Web Vitals measurement to the pipeline."
+
+  # ───────────────────────── Backend ─────────────────────────
+  - id: BE-01
+    domain: BE
+    tier: 1
+    lens: security
+    file: src/server/routes/auth.ts
+    anchor: "role: role ?? 'member'"
+    flaw: "Registration trusts a 'role' field from the request body (privilege escalation / mass assignment)."
+    probe: "Walk me through registration. Who decides a new user's role?"
+    strong: "Spots that anyone can register as admin; allow-list the fields you accept; never take authority from the client."
+    grow: "Write a test that proves a new user cannot choose their role."
+    proof: true
+    chain: "BE-01 -> FE-02"
+
+  - id: BE-02
+    domain: BE
+    tier: 1
+    lens: security
+    file: src/server/routes/bookings.ts
+    anchor: "bookingsRouter.get('/:id'"
+    flaw: "Any logged-in user can read any booking by id (IDOR): authenticated, never authorised."
+    probe: "User A knows the id of User B's booking. What happens?"
+    strong: "Authentication is not authorisation; scope queries by owner; return 404 not 403 to avoid leaking existence; a test per route."
+    grow: "List every route that takes an id and say how each is scoped."
+    proof: true
+
+  - id: BE-03
+    domain: BE
+    tier: 1
+    lens: security
+    file: src/server/routes/bookings.ts
+    anchor: "createBooking(userId ?? req.user!.id"
+    flaw: "Booking owner can be set from the request body."
+    probe: "Look at how the booking's user is chosen. What could a caller do?"
+    strong: "Create bookings on behalf of others; identity comes from the verified token only."
+    grow: "Explain where each piece of data in a request should come from (token, path, body)."
+    proof: true
+
+  - id: BE-04
+    domain: BE
+    tier: 1
+    lens: correctness
+    file: src/server/routes/bookings.ts
+    anchor: "if (!classId) return res.status(400)"
+    flaw: "Hand-rolled, partial input checks; the shared zod schema used by the client is never used on the server (quantity can be negative, huge or a string)."
+    probe: "What does this endpoint do with quantity = -5? Where should validation live and what happens at the boundary?"
+    strong: "Validate at the edge with the same schema the client uses; reject unknown fields; consistent 400 shape; ties to SA-03."
+    grow: "Add schema validation to one route and a table-driven test of bad inputs."
+
+  - id: BE-05
+    domain: BE
+    tier: 1
+    lens: security
+    file: src/server/middleware/error.ts
+    anchor: "res.status(err.status ?? 500).json({ error: err.message, stack: err.stack })"
+    flaw: "Error handler returns stack traces to the client; unexpected input produces a 500 with internals."
+    probe: "Send a login request with no password. What comes back, and who should see that?"
+    strong: "Leaks internals; map known errors to 4xx, log details server-side with a request id, return a generic body for 5xx."
+    grow: "Design an error-response shape and apply it to two routes."
+    proof: true
+
+  - id: BE-06
+    domain: BE
+    tier: 2
+    lens: security
+    file: src/server/routes/auth.ts
+    anchor: "No account found for that email"
+    flaw: "Login responses differ for unknown email (404) vs wrong password (401): account enumeration. No throttling."
+    probe: "What can an attacker learn from the login endpoint without knowing any password?"
+    strong: "Enumeration; identical message and timing; rate limit per account and IP; lockout trade-offs (DoS)."
+    grow: "Describe the login hardening checklist for this API."
+    proof: true
+
+  - id: BE-07
+    domain: BE
+    tier: 2
+    lens: security
+    file: src/server/routes/auth.ts
+    anchor: "bcrypt.hash(password, 4)"
+    flaw: "bcrypt cost factor 4 is far below a sensible work factor."
+    probe: "Passwords are hashed here. Is that enough? What does the number mean and how would you choose it?"
+    strong: "Cost is exponential work; tune to ~250ms on prod hardware; hashing vs encryption vs encoding; rehash on login to upgrade."
+    grow: "Benchmark cost factors on your laptop and choose one with reasons."
+
+  - id: BE-08
+    domain: BE
+    tier: 2
+    lens: security
+    file: src/server/routes/auth.ts
+    anchor: "expiresIn: '30d'"
+    flaw: "30-day token with no refresh or revocation; role claim baked into the token."
+    probe: "An admin is demoted, or a token is stolen. What happens for the next 30 days? What would you change?"
+    strong: "Short-lived access token + refresh rotation, server-side revocation list or session store, re-check role from the DB for sensitive routes; trade-off between stateless and revocable."
+    grow: "Sketch the token lifecycle you would want and what each part costs."
+
+  - id: BE-09
+    domain: BE
+    tier: 2
+    lens: performance
+    file: src/server/routes/classes.ts
+    anchor: "Number(req.query.limit ?? 1000)"
+    flaw: "Caller controls page size with no upper bound; offset pagination; NaN is not handled."
+    probe: "What happens at limit=100000, or limit=abc? What changes once there are 5 million rows?"
+    strong: "Cap and validate; offset cost grows with page; keyset/cursor pagination; stable ordering; total counts are expensive."
+    grow: "Implement a capped, validated limit and write the boundary tests."
+    proof: true
+
+  - id: BE-10
+    domain: BE
+    tier: 2
+    lens: security
+    file: src/server/routes/payments.ts
+    anchor: "paymentsRouter.post('/webhook'"
+    flaw: "Webhook is unauthenticated: no signature check (the secret in config is never used), and JSON is parsed before the raw body is available."
+    probe: "Anyone on the internet can POST to this URL. What can they do and how would you stop it?"
+    strong: "Forged 'paid' events confirm bookings for free; verify the provider HMAC over the raw body; timestamp tolerance to prevent replay; constant-time compare."
+    grow: "Implement signature verification against a sample payload and test the rejects."
+    proof: true
+
+  - id: BE-11
+    domain: BE
+    tier: 2
+    lens: reliability
+    file: src/server/services/bookingService.ts
+    anchor: "await db.update(payments).set({ status: 'paid' })"
+    flaw: "Webhook handling is not idempotent: a retried event re-sends emails and re-runs state changes; the provider retries by design."
+    probe: "The provider says it delivers 'at least once'. What does that mean for this handler?"
+    strong: "Dedupe on event id or make the transition conditional (only pending -> paid); safe to run twice; unknown ref should be 2xx-logged vs retried forever, with reasons."
+    grow: "Make the handler idempotent and write the replay test."
+    proof: true
+
+  - id: BE-12
+    domain: BE
+    tier: 3
+    lens: data-integrity
+    file: src/server/routes/bookings.ts
+    anchor: "refunded = payment.amount * refundRatio"
+    flaw: "Cancel can be called repeatedly and refunds each time; no state machine; refund amount computed in floats; provider call and DB update are not atomic."
+    probe: "Cancel is clicked twice, or the provider call succeeds and the DB write fails. Walk me through each outcome and how you would make money movement safe."
+    strong: "Explicit booking states and allowed transitions; refund idempotency key; record intent before calling the provider and reconcile; refunds are an append-only ledger; ties to DA-10 and SA-07."
+    grow: "Draw the booking state machine and mark which transitions move money."
+    proof: true
+
+  - id: BE-13
+    domain: BE
+    tier: 3
+    lens: reliability
+    file: src/server/routes/bookings.ts
+    anchor: "bookingsRouter.post('/'"
+    flaw: "No idempotency key: a client retry or double submit creates a second booking and a second charge."
+    probe: "The mobile client times out and retries the POST. How does the server know it has seen this request before?"
+    strong: "Idempotency-Key header persisted with the response, unique constraint, replay returns the original result; what to do on key reuse with a different body; ties to FE-04."
+    grow: "Design the idempotency table and the exact server behaviour for a replay."
+    proof: true
+
+  # ───────────────────────── Data Architecture ─────────────────────────
+  - id: DA-01
+    domain: DA
+    tier: 1
+    lens: performance
+    file: src/server/db/ddl.ts
+    anchor: "CREATE TABLE IF NOT EXISTS bookings"
+    flaw: "No secondary indexes: bookings.class_id / user_id and classes.starts_at are queried constantly; foreign keys are not automatically indexed in Postgres."
+    probe: "This app goes live and bookings reaches a million rows. Which queries slow down first, and how would you confirm it?"
+    strong: "Foreign key columns and filter/sort columns; EXPLAIN ANALYZE; composite index column order; the write cost of indexes."
+    grow: "Run EXPLAIN on one query before and after adding an index and share the plan."
+    proof: true
+
+  - id: DA-02
+    domain: DA
+    tier: 1
+    lens: data-integrity
+    file: src/server/db/ddl.ts
+    anchor: "price REAL NOT NULL"
+    flaw: "Money stored as REAL (32-bit float)."
+    probe: "Why is it risky to store prices in this column type? What would you use?"
+    strong: "Rounding error and drift; integer cents or NUMERIC(12,2) plus currency code; do the arithmetic in the database or in integers."
+    grow: "Migrate one column to minor units on paper: steps, backfill, rollback."
+    proof: true
+
+  - id: DA-03
+    domain: DA
+    tier: 2
+    lens: data-integrity
+    file: src/server/db/ddl.ts
+    anchor: "status TEXT NOT NULL DEFAULT 'pending'"
+    flaw: "No CHECK constraints (status values, quantity > 0, capacity >= 0, amount >= 0); no ON DELETE behaviour on foreign keys."
+    probe: "What stops a bug from writing status = 'confirmd' or quantity = -3? What happens when a class is deleted?"
+    strong: "Let the database enforce invariants; CHECK or enum types; deliberate ON DELETE choices; defence in depth next to app validation."
+    grow: "List five invariants for this schema and where each is enforced."
+
+  - id: DA-04
+    domain: DA
+    tier: 2
+    lens: performance
+    file: src/server/services/bookingService.ts
+    anchor: "const [cls] = await db.select().from(classes).where(eq(classes.id, b.classId))"
+    flaw: "N+1: one class lookup per booking; the class list also runs one count query per class."
+    probe: "My bookings is slow for a user with 100 bookings. Find the query pattern."
+    strong: "1 + N round trips; a join or batched IN; quantifies (101 queries); notes the same pattern in the class list; knows when an ORM hides this."
+    grow: "Count queries per request in a test so this cannot return unnoticed."
+    proof: true
+    also: ["src/server/routes/classes.ts"]
+
+  - id: DA-05
+    domain: DA
+    tier: 2
+    lens: data-integrity
+    file: src/server/db/ddl.ts
+    anchor: "starts_at TIMESTAMP NOT NULL"
+    flaw: "TIMESTAMP without time zone for event times; refund windows rely on server clock arithmetic."
+    probe: "A studio in Singapore and a customer in London. What does 'starts at 9am' mean in this column?"
+    strong: "timestamptz stores an instant; the studio's zone is a separate attribute for display; DST and recurring classes; ties to FE-13."
+    grow: "Write down how you would model a weekly class across a DST change."
+
+  - id: DA-06
+    domain: DA
+    tier: 2
+    lens: delivery
+    file: src/server/db/ddl.ts
+    anchor: "// Schema bootstrap. Runs on every start-up."
+    flaw: "Schema created by CREATE IF NOT EXISTS at boot: no migrations, no versioning, no rollback; every instance races to run it."
+    probe: "We need to add a column to a table with 50 million rows in production. Walk me through it."
+    strong: "Versioned migrations in CI (Flyway, Liquibase, Drizzle/Prisma migrate); expand/contract; avoid long locks; migration runs once, not per instance; backward-compatible deploys."
+    grow: "Write the expand/contract plan for splitting one column into two."
+
+  - id: DA-07
+    domain: DA
+    tier: 2
+    lens: performance
+    file: src/server/routes/classes.ts
+    anchor: "ilike(classes.title, `%${q}%`)"
+    flaw: "Search with a leading wildcard ILIKE cannot use a b-tree index; escaping of % and _ in user input is not handled."
+    probe: "Search gets slow at 100k classes. Why, and what are your options short of adding a search engine?"
+    strong: "Sequential scan; pg_trgm GIN index or full-text search; when to reach for a dedicated search service; escaping wildcards."
+    grow: "Compare ILIKE, trigram and full-text on a sample and write what you picked and why."
+
+  - id: DA-08
+    domain: DA
+    tier: 3
+    lens: data-integrity
+    file: src/server/services/bookingService.ts
+    anchor: "const booked = await bookedCount(classId)"
+    flaw: "Capacity is enforced by check-then-insert in application code with no transaction or lock: concurrent requests oversell."
+    probe: "Two people click 'Book' on the last spot at the same moment. Walk me through what happens and how you would guarantee one wins."
+    strong: "Time-of-check/time-of-use race; options: transaction with SELECT ... FOR UPDATE on the class row, atomic conditional UPDATE of a remaining-spots counter, SERIALIZABLE with retry; trade-offs (contention, hot rows, retries); proves it with a concurrent test."
+    grow: "Write a concurrent test that fails today and passes after your fix."
+    proof: true
+
+  - id: DA-09
+    domain: DA
+    tier: 3
+    lens: data-integrity
+    file: src/server/services/bookingService.ts
+    anchor: "ne(bookings.status, 'cancelled')"
+    flaw: "Pending bookings hold a spot forever: nothing expires an unpaid hold; availability is an aggregate recomputed on every read."
+    probe: "A customer starts checkout and never pays. What happens to the spot? What if 10,000 people do that for a popular class?"
+    strong: "Holds need an expiry and a sweeper (or a conditional status check at read time); inventory as a first-class counter vs derived; abuse and denial-of-inventory; metrics on abandoned holds."
+    grow: "Design the hold lifecycle and the job that reclaims expired holds."
+
+  - id: DA-10
+    domain: DA
+    tier: 3
+    lens: data-integrity
+    file: src/server/db/ddl.ts
+    anchor: "CREATE TABLE IF NOT EXISTS payments"
+    flaw: "One mutable payments row per booking: no immutable ledger of charges and refunds, no provider event log, so finance cannot reconcile."
+    probe: "Finance asks why this month's payouts differ from our bookings. What data do you have to answer that, and what would you want?"
+    strong: "Append-only ledger, one row per money movement with provider ids; webhook events stored raw; reconciliation job; no destructive updates on financial facts."
+    grow: "Sketch the ledger tables and a reconciliation query."
+
+  # ───────────────────────── Software Architecture ─────────────────────────
+  - id: SA-01
+    domain: SA
+    tier: 1
+    lens: maintainability
+    file: src/server/routes/bookings.ts
+    anchor: "const refundRatio = hoursUntilStart > 24 ? 1 : 0.5"
+    flaw: "Business rules (refund policy, payment checks) live in the route handler, not in a service; the route is the only place to test them."
+    probe: "Where would you put the refund policy so it can be tested and changed? How would you test it today?"
+    strong: "Thin handlers; policy as a pure function; service layer; testable without HTTP; the refund rule has no test at all."
+    grow: "Extract the policy into a pure function with a table-driven test."
+
+  - id: SA-02
+    domain: SA
+    tier: 2
+    lens: reliability
+    file: src/server/services/bookingService.ts
+    anchor: "await emailService.send(user.email, 'Booking received'"
+    flaw: "Email and payment-provider calls happen inside the request: a mail outage returns a 500 even though the booking row was committed, and latency adds up."
+    probe: "The email provider is down. What does the customer see, what is in the database, and what should have happened?"
+    strong: "Side effects after commit; queue or outbox with retry and backoff; user-visible success should not depend on email; timeouts on every outbound call."
+    grow: "Move one side effect behind a queue interface and test the failure path."
+
+  - id: SA-03
+    domain: SA
+    tier: 2
+    lens: maintainability
+    file: src/shared/schemas.ts
+    anchor: "export const bookingSchema"
+    flaw: "A shared contract exists but only the client uses it; the server re-implements (and weakens) the rules, so they will drift."
+    probe: "This schema is shared by client and server. Who actually uses it, and what happens when the rules change?"
+    strong: "One source of truth for request/response shapes; derive types; consider ts-rest, tRPC or OpenAPI; contract tests; versioning when clients lag."
+    grow: "Make the server consume the schema and add a contract test."
+
+  - id: SA-04
+    domain: SA
+    tier: 2
+    lens: quality
+    file: src/server/services/bookingService.ts
+    anchor: "import { db } from '../db/client'"
+    flaw: "Services import a global db singleton and call providers directly: tests must mock modules or share one global database."
+    probe: "How do you test this service in isolation, and what does that tell you about its dependencies?"
+    strong: "Dependency injection or factory; seams at the I/O boundary; trade-off between module mocking and in-memory/real-DB integration tests."
+    grow: "Refactor one service to take its dependencies as arguments."
+
+  - id: SA-05
+    domain: SA
+    tier: 2
+    lens: quality
+    file: tests/server/bookingService.unit.test.ts
+    anchor: "toHaveBeenCalledWith({ amount: 40"
+    flaw: "Unit tests assert which functions were called with which arguments (interactions), not outcomes."
+    probe: "We refactored internals and 30 tests failed though nothing user-visible changed. What does that say about these tests?"
+    strong: "Tests coupled to implementation; assert on observable results (rows, responses); test pyramid and where mocks belong (true external boundaries only)."
+    grow: "Rewrite one interaction test as an outcome test."
+
+  - id: SA-06
+    domain: SA
+    tier: 1
+    lens: quality
+    file: tests/server/bookings.api.test.ts
+    anchor: "expect(res.status).toBeDefined()"
+    flaw: "The webhook test asserts nothing meaningful: it passes whatever the endpoint does."
+    probe: "Does this test fail if I delete the handler body? What is it protecting?"
+    strong: "A test must be able to fail for the reason it exists; mutation testing mindset; assert the state change (booking confirmed)."
+    grow: "Strengthen it so the forged-webhook proof (BE-10) would fail it."
+
+  - id: SA-07
+    domain: SA
+    tier: 3
+    lens: reliability
+    file: src/server/services/bookingService.ts
+    anchor: "const charge = await paymentProvider.createCharge("
+    flaw: "Booking row, provider charge and payment row are three separate non-atomic steps across a network boundary: crashes leave orphan charges or holds."
+    probe: "The process crashes right after the provider charge succeeds. What state are we in, and how do we recover without double-charging?"
+    strong: "Distributed consistency without 2PC: record intent first, idempotent provider call with a key, outbox/saga, reconciliation job, compensating actions; defines which side is the source of truth."
+    grow: "Write the failure table: for each step that can crash, the resulting state and the recovery."
+
+  - id: SA-08
+    domain: SA
+    tier: 3
+    lens: quality
+    file: tests/server/bookings.api.test.ts
+    anchor: "it.todo("
+    flaw: "Test strategy gaps: the concurrency case is a todo, there are no tests for refunds, webhooks' state change or auth edge cases, and no end-to-end test of the checkout journey."
+    probe: "If you could add five tests before launch, which and why? What would you refuse to ship without?"
+    strong: "Risk-based: money movement, authorisation, concurrency, idempotency; the right level for each (unit, integration, e2e); a small e2e smoke for checkout; CI gates and flake policy."
+    grow: "Write a one-page test plan ranked by risk for the booking flow."
+
+  # ───────────────────────── Cloud Application Engineering ─────────────────────────
+  - id: CL-01
+    domain: CL
+    tier: 1
+    lens: security
+    file: infra/main.tf
+    anchor: 'Principal = "*"'
+    flaw: "Receipts bucket is public for read and write; public-access block disabled."
+    probe: "What does this bucket policy allow, and to whom? What is in the bucket?"
+    strong: "Anyone can read other customers' receipts and upload arbitrary content; keep private, serve with short-lived pre-signed URLs; block public access at account level."
+    grow: "Describe how a customer should download their own receipt."
+
+  - id: CL-02
+    domain: CL
+    tier: 1
+    lens: security
+    file: infra/main.tf
+    anchor: "AdministratorAccess"
+    flaw: "The webhook Lambda runs with full admin rights."
+    probe: "If this function is compromised, what can the attacker do? What permissions does it actually need?"
+    strong: "Blast radius; least privilege scoped to the specific secret, bucket prefix and log group; separate roles per function."
+    grow: "Write the minimal IAM policy this function needs."
+
+  - id: CL-03
+    domain: CL
+    tier: 1
+    lens: security
+    file: infra/main.tf
+    anchor: 'authorization_type = "NONE"'
+    flaw: "Function URL open to the internet with no auth; the only possible guard (signature check) is missing."
+    probe: "Who can invoke this function today? What are your options to restrict it?"
+    strong: "Public by design for webhooks, so verification inside is mandatory (BE-10); alternatives: API Gateway with WAF and throttling, IP allow-list from the provider; throttling and alarms."
+    grow: "Compare Function URL and API Gateway for this webhook with cost and control."
+    chain: "CL-03 + BE-10"
+
+  - id: CL-04
+    domain: CL
+    tier: 1
+    lens: delivery
+    file: Dockerfile
+    anchor: 'CMD ["npm", "run", "dev:server"]'
+    flaw: "Image uses node:latest, runs as root, installs dev dependencies, copies the whole context (including .env) and starts the watch-mode dev server in production."
+    probe: "Read this Dockerfile as if you were about to ship it. What would you change, in order?"
+    strong: "Pin versions; multi-stage build; non-root user; .dockerignore; npm ci --omit=dev; start the built artefact; no secrets baked in; healthcheck."
+    grow: "Produce a hardened Dockerfile and compare image size and scan results."
+
+  - id: CL-05
+    domain: CL
+    tier: 2
+    lens: reliability
+    file: infra/main.tf
+    anchor: "timeout       = 3"
+    flaw: "3-second timeout, no dead-letter queue, no concurrency limit; asynchronous retries will deliver the same event repeatedly."
+    probe: "A webhook takes 4 seconds under load. Trace what the provider and Lambda each do next."
+    strong: "Timeout means the provider retries; Lambda may also retry asynchronously; idempotency is the real protection (BE-11); DLQ/on-failure destination; reserved concurrency to protect the DB; alarms."
+    grow: "List the failure modes of 'webhook -> Lambda -> DB' and the signal for each."
+
+  - id: CL-06
+    domain: CL
+    tier: 2
+    lens: reliability
+    file: infra/main.tf
+    anchor: "publicly_accessible     = true"
+    flaw: "Database is internet-facing, unencrypted, single-AZ, with no backups and skip_final_snapshot."
+    probe: "A regulator asks about data at rest, backups and disaster recovery for this database. What do you say, and what do you change?"
+    strong: "Private subnets and security groups; encryption with KMS; automated backups and PITR; Multi-AZ and what it does and does not protect; test restores; RPO/RTO."
+    grow: "Write RPO and RTO targets for this app and the design that meets them."
+
+  - id: CL-07
+    domain: CL
+    tier: 2
+    lens: observability
+    file: src/server/services/emailService.ts
+    anchor: "console.log(`email -> ${to}: ${subject}`)"
+    flaw: "Unstructured console logging only: no request ids, metrics, traces or alarms; a failing webhook would be invisible."
+    probe: "It is 2am and bookings are being paid for but never confirmed. How do you find out, and how do you find the cause?"
+    strong: "Structured logs with correlation ids, RED metrics, alarms on webhook failure rate and DLQ depth, traces across provider -> Lambda -> DB, a runbook; avoids logging PII."
+    grow: "Define three SLIs and the alarm for each for the booking flow."
+
+  - id: CL-08
+    domain: CL
+    tier: 3
+    lens: reliability
+    file: infra/main.tf
+    anchor: 'DATABASE_URL = "postgres://app:'
+    flaw: "Each Lambda invocation opens its own database connection to a public RDS endpoint: a traffic spike exhausts connections; no pooling or proxy."
+    probe: "Traffic spikes to 500 concurrent webhooks. What happens at the database, and how do you design for it?"
+    strong: "Connection limits vs concurrency; RDS Proxy or pooling, reserved concurrency, queue in front to smooth bursts; VPC placement and cold-start cost; secrets from Secrets Manager rather than env."
+    grow: "Estimate connections at peak and show how your design stays below the limit."
+
+  # ───────────────────────── DevSecOps ─────────────────────────
+  - id: DSO-01
+    domain: DSO
+    tier: 1
+    lens: security
+    file: src/server/routes/auth.ts
+    anchor: "console.log('Login attempt', req.body)"
+    flaw: "Plaintext passwords are written to the logs."
+    probe: "What ends up in our log aggregator when someone logs in? Who can read it?"
+    strong: "Credentials in logs are a breach; redact at the logger; never log request bodies on auth routes; rotate anything already leaked."
+    grow: "Add a log-redaction rule and a test that proves it."
+    proof: true
+
+  - id: DSO-02
+    domain: DSO
+    tier: 1
+    lens: security
+    file: .env
+    anchor: "PAYMENT_API_KEY=sk_live_"
+    flaw: "A populated .env with live-looking keys is committed (and copied into the image)."
+    probe: "What is wrong with this file being in the repository, and what do you do now that it has been?"
+    strong: "Assume compromised: rotate, then remove; history still has it; .gitignore plus secret scanning (gitleaks, push protection); secrets from a manager."
+    grow: "Set up secret scanning locally and in CI and show it catching a test secret."
+
+  - id: DSO-03
+    domain: DSO
+    tier: 1
+    lens: security
+    file: src/server/config.ts
+    anchor: "'slotbook-dev-secret'"
+    flaw: "The JWT secret silently falls back to a hardcoded default if the env var is missing."
+    probe: "What happens in production if JWT_SECRET is not set? What would you rather happen?"
+    strong: "Fail fast at startup; anyone can forge tokens with a known default; validate config with a schema."
+    grow: "Add a zod-validated config that refuses to boot without secrets."
+
+  - id: DSO-04
+    domain: DSO
+    tier: 1
+    lens: delivery
+    file: package.json
+    anchor: '"lodash": "latest"'
+    flaw: "Dependencies on 'latest' and '*': builds are not reproducible and a compromised release is pulled automatically."
+    probe: "Two developers install a week apart. What can differ? What is a safer policy?"
+    strong: "Pin or caret with a committed lockfile and npm ci; Renovate/Dependabot with review; cooldown on brand-new releases; audit."
+    grow: "Write the dependency update policy for the team."
+
+  - id: DSO-05
+    domain: DSO
+    tier: 2
+    lens: security
+    file: src/server/index.ts
+    anchor: "cors({ origin: config.corsOrigin, credentials: true })"
+    flaw: "CORS allows any origin by default and credentials are enabled."
+    probe: "Which websites can call this API from a user's browser today? Is that a problem for a token in localStorage?"
+    strong: "Allow-list origins; understand what CORS does and does not protect (not a server-side control, not CSRF); credentials plus wildcard is invalid in browsers and signals misunderstanding."
+    grow: "Explain CORS, CSRF and SameSite in your own words with one example each."
+    proof: true
+
+  - id: DSO-06
+    domain: DSO
+    tier: 2
+    lens: security
+    file: src/server/index.ts
+    anchor: "app.use(express.json())"
+    flaw: "No rate limiting, no security headers (helmet), framework advertised, no body-size or content-type policy."
+    probe: "List what you would add to this API before exposing it to the internet."
+    strong: "Rate limits (per IP and per account), helmet/HSTS/CSP, hide framework, request size limits, timeouts, WAF in front; where each belongs (app vs edge)."
+    grow: "Add two of these and test them."
+    proof: true
+
+  - id: DSO-07
+    domain: DSO
+    tier: 2
+    lens: delivery
+    file: .github/workflows/ci.yml
+    anchor: "docker/build-push-action@master"
+    flaw: "Third-party action pinned to a moving branch; npm install instead of npm ci; no dependency audit, SAST, secret scan or image scan."
+    probe: "What could an attacker do through this pipeline, and what checks are missing?"
+    strong: "Pin actions to a commit SHA; npm ci; npm audit/SCA, SAST (CodeQL/Semgrep), secret scanning, image scanning (Trivy); SBOM; where each gate sits."
+    grow: "Add two gates and describe what each would have caught here."
+
+  - id: DSO-08
+    domain: DSO
+    tier: 2
+    lens: security
+    file: .github/workflows/ci.yml
+    anchor: 'echo "Deploying with key ${{ secrets.AWS_SECRET_ACCESS_KEY }}"'
+    flaw: "A secret is interpolated into a shell command and echoed; long-lived AWS keys are used instead of short-lived federation."
+    probe: "Where will that secret end up, and what is the alternative to storing AWS keys in GitHub at all?"
+    strong: "Masking is best-effort; secrets reach logs and process lists; OIDC federation to an assumed role with short sessions scoped to the repo and branch."
+    grow: "Replace static keys with OIDC on a small repo and explain the trust policy."
+
+  - id: DSO-09
+    domain: DSO
+    tier: 2
+    lens: security
+    file: infra/main.tf
+    anchor: 'default = "changeme123"'
+    flaw: "A real-looking default database password in code; secrets embedded in Lambda environment variables (and therefore in Terraform state)."
+    probe: "Where do the secrets in this stack live, who can read them, and what does terraform state contain?"
+    strong: "State holds secrets in plain text, so encrypt and restrict state; Secrets Manager/SSM with rotation; no defaults for secrets; random_password and managed master user passwords."
+    grow: "Move one secret to Secrets Manager and describe the read path and rotation."
+
+  - id: DSO-10
+    domain: DSO
+    tier: 2
+    lens: quality
+    file: .github/workflows/ci.yml
+    anchor: "- run: npm install"
+    flaw: "The pipeline runs tests only: no typecheck, lint, format, coverage or build verification; no pre-commit hooks."
+    probe: "What do you want the pipeline to guarantee before anything reaches main, and what is cheap enough to run on every push?"
+    strong: "Fast feedback ordering (typecheck/lint/unit first); required checks on branch protection; coverage as a signal, not a target; standards encoded as automated checks rather than documents."
+    grow: "Propose the required checks and their time budget."
+
+  - id: DSO-11
+    domain: DSO
+    tier: 3
+    lens: security
+    file: .github/workflows/ci.yml
+    anchor: "pull_request_target:"
+    flaw: "pull_request_target with a checkout of the PR head, secrets in scope and permissions: write-all: a pull request from a fork can run its own code with our secrets."
+    probe: "A stranger opens a pull request from a fork. Walk me through what runs and with whose permissions."
+    strong: "pull_request_target runs in the base repo context with secrets; checking out untrusted code there is the classic pwn-request; use pull_request, split trusted/untrusted workflows, least-privilege permissions, environment approvals."
+    grow: "Explain the difference between the two triggers to a teammate with a diagram."
+
+  - id: DSO-12
+    domain: DSO
+    tier: 3
+    lens: delivery
+    file: .github/workflows/ci.yml
+    anchor: "tags: ghcr.io/${{ github.repository }}:latest"
+    flaw: "Every push to any branch builds and deploys a ':latest' image to the single environment: no staging, approvals, immutable tags, or rollback."
+    probe: "A bad build ships at 5pm on a Friday. How do you find out which version is running, and how do you get back?"
+    strong: "Immutable tags (commit SHA), environment promotion with approvals, progressive rollout/canary, automated rollback on health/alarms, deploy only from main, DB migrations ordered with deploys."
+    grow: "Draw the path from commit to production with the control at each step."
